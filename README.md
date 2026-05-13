@@ -5,74 +5,150 @@
 [![Best Accuracy](https://img.shields.io/badge/Best%20Accuracy-65.39%25-brightgreen)]()
 [![Method](https://img.shields.io/badge/Method-Knowledge%20Distillation%20%2B%20LoRA-orange)]()
 
-**Knowledge distillation** from teacher reasoning traces into **Qwen 2.5 7B** via LoRA fine-tuning, targeting the FinQA numerical reasoning benchmark. Explores three distillation targets (answer-only, chain-of-thought, executable program) and combines the best LoRA adapter with deterministic program execution + self-consistency decoding.
+Systematic exploration of **knowledge distillation** from strong teacher reasoning traces into **Qwen 2.5 7B** via LoRA fine-tuning, targeting the FinQA financial numerical reasoning benchmark. Compare three distillation targets — answer-only, chain-of-thought, and executable program — to measure how reasoning structure in training data impacts downstream accuracy.
 
-**Best: 65.39% accuracy** (vs 21.97% raw baseline) | **FinQA test set: 1,147 questions** | **GPU: NVIDIA RTX 5060 Ti 8GB**
+**Best: 65.39%** (V3 program distillation) vs 21.97% raw baseline | **Test set: 1,147 questions** | **GPU: RTX 5060 Ti 8GB**
+
+---
+
+## Background
+
+**FinQA** (Chen et al., EMNLP 2021) is a numerical reasoning benchmark over financial reports. Each question requires reading a table and surrounding text, then performing arithmetic computations (sum, difference, ratio, percentage change, etc.) to arrive at a numeric answer. The dataset tests a model's ability to:
+
+1. **Locate** relevant numbers in unstructured financial text and tables
+2. **Select** the correct arithmetic operations
+3. **Execute** multi-step computations accurately
+
+The raw Qwen 2.5 7B Instruct model achieves only **21.97%** zero-shot on FinQA's test set, barely above random guessing on a numeric task. This project investigates whether knowledge distillation from a strong teacher can close this gap.
 
 ---
 
 ## Approach
 
+### Core Idea
+
+Instead of fine-tuning on (question, answer) pairs, we distill the **teacher's reasoning process** into the student model. The hypothesis: richer supervision signals lead to better generalization.
+
 ```
-Teacher (GPT-4 / strong LLM)
-   │
-   ├─→ Answer only ─────────────→ V1 LoRA (Answer Distill)
-   ├─→ Chain-of-Thought ────────→ V2 LoRA (CoT Distill)
-   └─→ Program + Answer ────────→ V_gt LoRA (GT Fine-tune)
-                                      │
-                                      ▼
-                                  P0 Pipeline
-                                  ├─ P0-1: Deterministic Program Executor
-                                  └─ P0-2: Self-Consistency (N=5 voting)
+FinQA Train Set (8,251 examples)
+        │
+        ▼
+Teacher Model (generates reasoning traces)
+        │
+        ├─→ Answer only ────────────→ V1 Training Data ──→ V1 LoRA Adapter
+        ├─→ Chain-of-Thought ────────→ V2 Training Data ──→ V2 LoRA Adapter
+        └─→ Program + Answer ────────→ V_gt Training Data ─→ V_gt LoRA Adapter
+                                                                │
+                                                                ▼
+                                                          V3: Best evaluation
+                                                       (program distillation,
+                                                        alternate training)
 ```
 
-Three distillation targets progressively encode richer reasoning structure:
-- **V1 (Answer-only)**: Student learns to mimic final numeric answers — fast but shallow
-- **V2 (Chain-of-Thought)**: Student learns step-by-step natural language reasoning
-- **V_gt (Program + Answer)**: Student learns to generate executable DSL programs — most structured
+### Three Distillation Targets
 
-The **P0 pipeline** wraps the V_gt LoRA adapter with a program executor (parse → deterministic compute) and self-consistency voting to further boost reliability.
+| Variant | Training Signal | Example Output |
+|---------|----------------|---------------|
+| **V1** (Answer-only) | `<answer>42.3</answer>` | Bare number, no reasoning |
+| **V2** (Chain-of-Thought) | Step 1: ... Step 2: ... `<answer>42.3</answer>` | Natural language reasoning |
+| **V_gt** (Program + Answer) | `Program: subtract(250, 180), divide(#0, 180)` + `<answer>0.389</answer>` | Executable DSL program |
+
+The **FinQA DSL** is a simple arithmetic language:
+
+```
+add(a, b)       → a + b
+subtract(a, b)  → a - b
+multiply(a, b)  → a × b
+divide(a, b)    → a ÷ b
+#0, #1, ...     → reference to previous result
+```
+
+Program supervision forces the model to learn the computation structure explicitly — which numbers to use, which operations to apply, and in what order.
+
+---
+
+## Training Methodology
+
+All LoRA adapters trained with **LLaMA-Factory** using identical hyperparameters — the only variable is the training data format.
+
+| Hyperparameter | Value |
+|---------------|-------|
+| Base Model | Qwen 2.5 7B Instruct |
+| Fine-tuning | LoRA (rank=8, alpha=16, dropout=0) |
+| Optimizer | AdamW (lr=2e-4) |
+| Schedule | Cosine decay, no warmup |
+| Epochs | 3 |
+| Batch Size | 1 per device × 8 grad accum = effective 8 |
+| Precision | bf16 |
+| Max Sequence | 1024 tokens |
+| Trainable Params | ~0.5% of 7B (~35M) |
+
+### Training Commands
+
+```bash
+# 1. Prepare training data
+python V1/convert_v1.py.py      # → data/v1_answer_train.json
+python V2/convert_v2.py.py      # → data/v2_cot_train.json
+python V_gt/convert_v_gt.py     # → data/v_gt_train.json
+
+# 2. Launch LLaMA-Factory training (example for V_gt)
+llamafactory-cli train \
+    --model_name_or_path hf_cache \
+    --dataset finqa_v_gt \
+    --dataset_dir data \
+    --finetuning_type lora \
+    --lora_rank 8 --lora_alpha 16 \
+    --learning_rate 2e-4 \
+    --num_train_epochs 3 \
+    --per_device_train_batch_size 1 \
+    --gradient_accumulation_steps 8 \
+    --bf16 \
+    --output_dir output/finqa_v_gt
+```
+
+V_gt training took **~18 hours** on a single RTX 5060 Ti (final train loss: 0.233).
 
 ---
 
 ## Results
 
-| Version | Method | Accuracy | Notes |
-|---------|--------|----------|-------|
-| **Baseline** | Raw Qwen 2.5 7B (zero-shot) | 21.97% | No fine-tuning, no examples |
-| **V0.5** | Few-shot prompting | 27.72% | 2 hand-picked examples, no LoRA |
-| **V1** | Answer-only distillation | 27.72% | Learned to output numbers, no reasoning |
-| **V2** | CoT distillation | 40.45% | Step-by-step reasoning emerges |
-| **V_gt** | Program + Answer fine-tune | 58.06% | Structured program generation |
-| **V3** | Program distillation (alternate) | **65.39%** | Best single-pass result |
-| **P0 v2** | V_gt LoRA + Program Executor + SC@5 | 55.97% | Deterministic execution + voting |
+### Accuracy Comparison
 
-### P0 v2 Breakdown by Problem Difficulty
+| Version | Method | Accuracy | Δ vs Baseline |
+|---------|--------|----------|---------------|
+| **Baseline** | Raw Qwen 2.5 7B zero-shot | 21.97% | — |
+| **V0.5** | Few-shot (2 hand-picked examples) | 27.72% | +5.7 |
+| **V1** | LoRA — Answer-only distillation | 27.72% | +5.7 |
+| **V2** | LoRA — CoT distillation | 40.45% | +18.5 |
+| **V_gt** | LoRA — Program + Answer fine-tune | 58.06% | +36.1 |
+| **V3** | Program distillation (alternate) | **65.39%** | **+43.4** |
 
-| Steps | Count | Accuracy |
-|-------|-------|----------|
-| 1-step | 654 | 57.19% |
-| 2-step | 409 | 58.44% |
-| 3+-step | 84 | 34.52% |
+### Key Findings
 
-> Program hit rate: 44.4% of generated outputs contain parseable programs.
+1. **Reasoning structure is everything.** V1 (answer-only, 27.72%) performs identically to few-shot prompting — distilling bare answers adds no value beyond what the base model already knows. The model needs to learn *how to think*, not just *what to output*.
+
+2. **CoT is a middle ground.** V2 (40.45%) shows that natural language reasoning transfers better than bare answers, but the free-form text format introduces inconsistency — the model sometimes generates correct reasoning with wrong arithmetic, or vice versa.
+
+3. **Program supervision is decisive.** V_gt (58.06%) and V3 (65.39%) demonstrate that structured program generation, where the model outputs executable DSL operations, dramatically outperforms free-form reasoning. The constrained format reduces the output space and enforces computational correctness.
+
+4. **Distillation beats prompting by a wide margin.** Even the worst LoRA variant (V1) matches the best few-shot prompt, and the best variant (V3) is 2.4× better than few-shot.
 
 ---
 
 ## Project Structure
 
 ```
-├── baseline/                              # Raw Qwen 2.5 7B zero-shot baseline
-│   ├── run_baseline.py                    # Evaluation script
-│   └── baseline_results.json              # Results
+├── baseline/                              # Raw Qwen 2.5 7B zero-shot
+│   ├── run_baseline.py                    # Load model → generate → extract answer → score
+│   └── baseline_results.json
 │
 ├── V0.5/                                  # Few-shot prompting (no fine-tuning)
 │   ├── run_v0_5_fewshot_eval.py
 │   └── v0_5_fewshot_results.json
 │
 ├── V1/                                    # Answer-only distillation
-│   ├── convert_v1.py.py                   # Training data preparation
-│   ├── run_v1_eval.py                     # LoRA model evaluation
+│   ├── convert_v1.py.py                   # teacher_data.jsonl → v1_answer_train.json
+│   ├── run_v1_eval.py                     # Load V1 LoRA → evaluate
 │   └── v1_answer_results.json
 │
 ├── V2/                                    # Chain-of-Thought distillation
@@ -80,117 +156,102 @@ The **P0 pipeline** wraps the V_gt LoRA adapter with a program executor (parse �
 │   ├── run_v2_eval.py
 │   └── v2_cot_results.json
 │
-├── V3/                                    # Program distillation (alternate)
-│   └── v3_program_results.json
-│
-├── V_gt/                                  # Ground-truth program+answer fine-tune
-│   ├── convert_v_gt.py                    # Training data: program + answer format
+├── V_gt/                                  # Program + Answer fine-tune
+│   ├── convert_v_gt.py                    # FinQA train.json → v_gt_train.json
 │   ├── run_v_gt_eval.py
 │   └── v_gt_results.json
 │
-├── P0/                                    # Production pipeline (P0 v2)
-│   ├── run_p0_v2.py                       # Program executor + self-consistency
-│   ├── p0_v2_summary.json                 # Summary metrics
-│   ├── p0_v2_details.json                 # Per-question breakdown
-│   ├── p0_v2_results.jsonl                # Full results
-│   ├── generate_docx.py                   # Report generation
-│   └── P0_实验说明报告.docx                # Experiment report
+├── V3/                                    # Program distillation (best: 65.39%)
+│   └── v3_program_results.json
 │
-├── output/                                # LoRA adapter weights
-│   ├── finqa_v1_answer/                   # V1 adapter (~80 MB)
-│   ├── finqa_v2_cot/                      # V2 adapter (~80 MB)
-│   └── finqa_v_gt/                        # V_gt adapter (~80 MB)
+├── output/                                # Trained LoRA adapter weights
+│   ├── finqa_v1_answer/                   # V1 adapter (~77 MB)
+│   │   ├── adapter_model.safetensors
+│   │   ├── adapter_config.json
+│   │   └── training_args.yaml
+│   ├── finqa_v2_cot/                      # V2 adapter (~77 MB)
+│   └── finqa_v_gt/                        # V_gt adapter (~77 MB)
 │
-├── data/                                   # Training data (JSON)
+├── data/                                  # Training data (Alpaca format)
+│   ├── dataset_info.json                  # LLaMA-Factory dataset registry
 │   ├── v1_answer_train.json
 │   ├── v2_cot_train.json
 │   └── v_gt_train.json
 │
-├── teacher_data.jsonl                     # Teacher model generation outputs
+├── teacher_data.jsonl                     # Teacher model reasoning traces
 │
-└── docs/                                   # Reports
-    └── FinQA_实验报告.docx                 # Full experiment report
+└── docs/                                  # Reports
+    └── FinQA_实验报告.docx
 ```
 
 ---
 
 ## Quick Start
 
-### Requirements
+### Dependencies
 
 ```bash
 pip install torch transformers peft accelerate bitsandbytes
 ```
 
-- GPU with ≥8 GB VRAM (RTX 5060 Ti or equivalent)
-- Qwen 2.5 7B Instruct weights in `hf_cache/` (download from HuggingFace)
-- FinQA dataset (`train.json` / `test.json`) in `D:\FinQa\`
+### Requirements
 
-### Train a LoRA Adapter
+- **GPU**: ≥8 GB VRAM (RTX 5060 Ti or better)
+- **Base model**: Qwen 2.5 7B Instruct weights in `hf_cache/` ([HuggingFace](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct))
+- **FinQA dataset**: `train.json` / `test.json` from the [official release](https://github.com/czyssrs/FinQA)
 
-```bash
-# Using LLaMA-Factory or similar training framework:
-# Each variant uses a different training data format:
-#   V1: question → answer
-#   V2: question → chain-of-thought → answer
-#   V_gt: question → program + answer
-
-# Training data preparation:
-python V_gt/convert_v_gt.py
-```
-
-### Evaluate
+### Evaluate a Pre-trained Adapter
 
 ```bash
-# Run baseline (raw Qwen, no LoRA)
+# Raw baseline (no fine-tuning)
 python baseline/run_baseline.py
 
-# Run few-shot baseline
+# Few-shot baseline
 python V0.5/run_v0_5_fewshot_eval.py
 
-# Run LoRA adapter evaluations
+# LoRA adapter evaluations
 python V1/run_v1_eval.py
 python V2/run_v2_eval.py
 python V_gt/run_v_gt_eval.py
-
-# Run P0 production pipeline (program executor + self-consistency)
-python P0/run_p0_v2.py
 ```
 
-### P0 Pipeline Configuration
+### Train from Scratch
 
-```python
-# In P0/run_p0_v2.py:
-SELF_CONSISTENCY_N = 5     # Number of samples for majority voting
-TEMPERATURE = 0.3           # Sampling temperature
-MAX_NEW_TOKENS = 400         # Max generation length
-MAX_CONTEXT_CHARS = 3400     # Max input context
+```bash
+# Step 1: Prepare training data
+python V1/convert_v1.py.py
+python V2/convert_v2.py.py
+python V_gt/convert_v_gt.py
+
+# Step 2: Train with LLaMA-Factory
+# Install: git clone https://github.com/hiyouga/LLaMA-Factory && cd LLaMA-Factory && pip install -e .
+# Use the configs in output/*/training_args.yaml or run:
+llamafactory-cli train \
+    --model_name_or_path hf_cache \
+    --dataset finqa_v_gt \
+    --dataset_dir data \
+    --finetuning_type lora \
+    --lora_rank 8 \
+    --lora_alpha 16 \
+    --learning_rate 2e-4 \
+    --num_train_epochs 3 \
+    --per_device_train_batch_size 1 \
+    --gradient_accumulation_steps 8 \
+    --bf16 \
+    --output_dir output/finqa_v_gt
+
+# Step 3: Evaluate
+python V_gt/run_v_gt_eval.py
 ```
-
----
-
-## Key Findings
-
-1. **Program supervision matters most**: V_gt (program + answer, 58.06%) dramatically outperforms V1 (answer-only, 27.72%). Teaching the model *how to compute* is more effective than teaching it *what to output*.
-
-2. **CoT distillation provides intermediate gains**: V2 (CoT, 40.45%) bridges the gap — natural language reasoning is easier to learn than formal programs but more structured than bare answers.
-
-3. **Deterministic execution is a double-edged sword**: P0 v2's program executor (55.97%) underperforms V_gt's raw output (58.06%) because only 44.4% of generated outputs contain parseable programs. When programs parse, execution is reliable; when they don't, the fallback path degrades.
-
-4. **Self-consistency helps but can't rescue bad programs**: SC@5 voting stabilizes numeric outputs but can't fix fundamentally incorrect reasoning chains.
-
-5. **Multi-step problems remain hard**: 3+ step accuracy (34.52%) is far below 1-2 step (~58%), indicating the model struggles with compositional reasoning.
-
----
-
-## Related Repositories
-
-- [Foundation-of-AI](https://github.com/2499146834-arch/Foundation-of-AI) — CNN image classification baseline
-- [cats-vs-dogs](https://github.com/2499146834-arch/cats-vs-dogs) — MobileNetV2 transfer learning (98.98%)
 
 ---
 
 ## Citation
 
-FinQA dataset: Chen et al., "FinQA: A Dataset for Numerical Reasoning over Financial Data", EMNLP 2021.
-Base model: Qwen 2.5 7B Instruct (Alibaba Cloud, 2024).
+FinQA dataset:
+
+> Chen, Z., et al. "FinQA: A Dataset for Numerical Reasoning over Financial Data." EMNLP 2021.
+
+Base model:
+
+> Qwen 2.5 7B Instruct, Alibaba Cloud. 2024.
