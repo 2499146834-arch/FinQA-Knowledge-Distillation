@@ -101,13 +101,15 @@ The **P0 pipeline** wraps the V_gt LoRA adapter with a program executor (parse �
 │   ├── finqa_v2_cot/                      # V2 adapter (~80 MB)
 │   └── finqa_v_gt/                        # V_gt adapter (~80 MB)
 │
-├── teacher_data.jsonl                     # Teacher model generation outputs
-├── FinQA_实验报告.docx                     # Full experiment report
+├── data/                                   # Training data (JSON)
+│   ├── v1_answer_train.json
+│   ├── v2_cot_train.json
+│   └── v_gt_train.json
 │
-└── Qwen 2.5 7Bdata/                       # Training data (JSON)
-    ├── v1_answer_train.json
-    ├── v2_cot_train.json
-    └── v_gt_train.json
+├── teacher_data.jsonl                     # Teacher model generation outputs
+│
+└── docs/                                   # Reports
+    └── FinQA_实验报告.docx                 # Full experiment report
 ```
 
 ---

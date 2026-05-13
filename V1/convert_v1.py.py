@@ -10,7 +10,7 @@ output 只包含最终答案，放在 <answer> 标签里
 import json
 
 INPUT_PATH  = r"D:\Qwen 2.5 7B\teacher_data.jsonl"
-OUTPUT_PATH = r"D:\Qwen 2.5 7B\Qwen 2.5 7Bdata\v1_answer_train.json"
+OUTPUT_PATH = r"D:\Qwen 2.5 7B\data\v1_answer_train.json"
 
 SYSTEM_PROMPT = "你是一个财务专家。请计算并把数字答案放在 <answer> 标签中。"
 

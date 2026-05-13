@@ -9,7 +9,7 @@ output 包含 program 和最终答案，格式与评测脚本对齐
 import json
 
 INPUT_PATH  = r"D:\FinQa\train.json"
-OUTPUT_PATH = r"D:\Qwen 2.5 7B\Qwen 2.5 7Bdata\v_gt_train.json"
+OUTPUT_PATH = r"D:\Qwen 2.5 7B\data\v_gt_train.json"
 
 SYSTEM_PROMPT = "你是一个财务专家。请根据给定的上下文和表格，写出计算程序并把数字答案放在 <answer> 标签中。"
 
