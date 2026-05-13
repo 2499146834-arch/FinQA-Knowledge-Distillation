@@ -1,0 +1,14 @@
+{
+  "finqa_v2_cot": {
+    "file_name": "v2_cot_train.json",
+    "formatting": "alpaca"
+  },
+  "finqa_v1_answer": {
+    "file_name": "v1_answer_train.json",
+    "formatting": "alpaca"
+  },
+  "finqa_v_gt": {
+    "file_name": "v_gt_train.json",
+    "formatting": "alpaca"
+  }
+}

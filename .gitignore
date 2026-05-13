@@ -1,0 +1,41 @@
+# Python environment
+env/
+__pycache__/
+*.pyc
+*.pyo
+
+# Base model weights (several GB)
+hf_cache/
+
+# Training checkpoints (80 MB each, 20+ per variant)
+output/*/checkpoint-*/
+
+# Redundant tokenizer copies from base model
+output/*/tokenizer.json
+output/*/vocab.json
+output/*/merges.txt
+output/*/added_tokens.json
+output/*/special_tokens_map.json
+output/*/tokenizer_config.json
+output/*/chat_template.jinja
+
+# Training state (large JSON, not needed for inference)
+output/*/trainer_state.json
+output/*/trainer_log.jsonl
+output/*/running_log.txt
+
+# LLaMA Board cache
+llamaboard_cache/
+
+# Misc cache
+.cache/
+*.bin
+!requirements.txt
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db

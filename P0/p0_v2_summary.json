@@ -1,0 +1,37 @@
+{
+  "model": "Qwen2.5-7B-Instruct + V_GT LoRA + P0 v2 (原生格式, 无Few-shot)",
+  "base_model_path": "D:\\Qwen 2.5 7B\\hf_cache",
+  "lora_path": "D:\\Qwen 2.5 7B\\output\\finqa_v_gt",
+  "test_data": "D:\\FinQa\\test.json",
+  "p0_methods": [
+    "P0-1: Program Executor (parse Program: line → deterministic execution)",
+    "P0-2: Self-Consistency (N=5 majority vote on executed values)"
+  ],
+  "self_consistency_n": 5,
+  "temperature": 0.3,
+  "total": 1147,
+  "correct": 642,
+  "overall_accuracy": 0.5597,
+  "overall_accuracy_pct": "55.97%",
+  "program_hit_rate": "509/1147 (44.4%)",
+  "breakdown_by_steps": {
+    "1-step": {
+      "total": 654,
+      "correct": 374,
+      "accuracy": 0.5719,
+      "accuracy_pct": "57.19%"
+    },
+    "2-step": {
+      "total": 409,
+      "correct": 239,
+      "accuracy": 0.5844,
+      "accuracy_pct": "58.44%"
+    },
+    "3+-step": {
+      "total": 84,
+      "correct": 29,
+      "accuracy": 0.3452,
+      "accuracy_pct": "34.52%"
+    }
+  }
+}
