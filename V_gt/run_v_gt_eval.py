@@ -11,7 +11,7 @@ lora_model_path  = r"D:\Qwen 2.5 7B\output\finqa_v_gt"
 test_path        = r"D:\FinQa\test.json"
 output_file      = r"D:\Qwen 2.5 7B\v_gt_results.json"
 
-print("🚀 启动 V_GT 传统 Fine-tuning 基线模型评测（含断点续传）...")
+print("🚀 启动 V_GT LoRA Fine-tuning 模型评测（含断点续传）...")
 
 # --- 2. 加载模型 ---
 print("📦 加载 base 模型...")
@@ -209,7 +209,7 @@ for i in range(start_index, num):
         print(f"进度: {i+1}/{num} | 当前准确率: {current_acc:.2%}")
         with open(output_file, 'w', encoding='utf-8') as f:
             json.dump({
-                "model":            "Qwen2.5-7B + LoRA V_GT 传统 Fine-tuning 基线",
+                "model":            "Qwen2.5-7B + LoRA V_GT Fine-tuning",
                 "overall_accuracy": current_acc,
                 "processed_count":  i + 1,
                 "details":          all_results

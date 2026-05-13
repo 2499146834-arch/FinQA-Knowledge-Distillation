@@ -1,5 +1,5 @@
 """
-V_GT 传统 Fine-tuning 基线数据转换脚本
+V_GT LoRA Fine-tuning 数据转换脚本
 output 包含 program 和最终答案，格式与评测脚本对齐
 
 运行方式：

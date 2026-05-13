@@ -38,11 +38,10 @@ Teacher Model (generates reasoning traces)
         ├─→ Answer only ────────────→ V1 Training Data ──→ V1 LoRA Adapter
         ├─→ Chain-of-Thought ────────→ V2 Training Data ──→ V2 LoRA Adapter
         └─→ Program + Answer ────────→ V_gt Training Data ─→ V_gt LoRA Adapter
-                                                                │
-                                                                ▼
-                                                          V3: Best evaluation
-                                                       (program distillation,
-                                                        alternate training)
+
+V3: Independently trained on cloud GPU with higher LoRA rank (r=16),
+    4-bit quantization, and a refined 1,262-sample program distillation subset.
+    Achieves best accuracy (65.39%).
 ```
 
 ### Three Distillation Targets
@@ -69,7 +68,9 @@ Program supervision forces the model to learn the computation structure explicit
 
 ## Training Methodology
 
-All LoRA adapters trained with **LLaMA-Factory** using identical hyperparameters — the only variable is the training data format.
+V1 / V2 / V_gt trained locally with **LLaMA-Factory**. V3 trained independently on cloud GPU with different settings (see below).
+
+### V1 / V2 / V_gt
 
 | Hyperparameter | Value |
 |---------------|-------|
@@ -82,6 +83,23 @@ All LoRA adapters trained with **LLaMA-Factory** using identical hyperparameters
 | Precision | bf16 |
 | Max Sequence | 1024 tokens |
 | Trainable Params | ~0.5% of 7B (~35M) |
+
+### V3 (cloud GPU)
+
+| Hyperparameter | Value |
+|---------------|-------|
+| Base Model | Qwen 2.5 7B Instruct |
+| Fine-tuning | LoRA (rank=16, alpha=32, dropout=0.05) |
+| Optimizer | AdamW (lr=2e-4) |
+| Schedule | Cosine decay, warmup 20 steps |
+| Epochs | 3 |
+| Batch Size | 2 per device × 8 grad accum = effective 16 |
+| Precision | bf16 + 4-bit quantization (QLoRA) |
+| Max Sequence | 2048 tokens |
+| Trainable Params | ~0.92% of 7B (~40M) |
+| Training Data | 1,262 samples (refined program distillation subset) |
+| Seed | 42 |
+| Gradient Checkpointing | Enabled |
 
 ### Training Commands
 
@@ -121,7 +139,7 @@ V_gt training took **~18 hours** on a single RTX 5060 Ti (final train loss: 0.23
 | **V1** | LoRA — Answer-only distillation | 27.72% | +5.7 |
 | **V2** | LoRA — CoT distillation | 40.45% | +18.5 |
 | **V_gt** | LoRA — Program + Answer fine-tune | 58.06% | +36.1 |
-| **V3** | Program distillation (alternate) | **65.39%** | **+43.4** |
+| **V3** | LoRA (r=16) — Program distillation (cloud GPU) | **65.39%** | **+43.4** |
 
 ### V3 Breakdown by Problem Difficulty
 
@@ -174,8 +192,9 @@ V3 handles single and dual-step problems well, but accuracy drops sharply on 3+-
 │   ├── run_v_gt_eval.py
 │   └── v_gt_results.json
 │
-├── V3/                                    # Program distillation (best: 65.39%)
-│   └── v3_program_results.json
+├── V3/                                    # Program distillation (cloud GPU, best: 65.39%)
+│   ├── run_v3_eval.py                     # V3 evaluation script
+│   └── v3_program_results.json            # 65.39% on FinQA test set
 │
 ├── output/                                # Trained LoRA adapter weights
 │   ├── finqa_v1_answer/                   # V1 adapter (~77 MB)
@@ -183,7 +202,11 @@ V3 handles single and dual-step problems well, but accuracy drops sharply on 3+-
 │   │   ├── adapter_config.json
 │   │   └── training_args.yaml
 │   ├── finqa_v2_cot/                      # V2 adapter (~77 MB)
-│   └── finqa_v_gt/                        # V_gt adapter (~77 MB)
+│   ├── finqa_v_gt/                        # V_gt adapter (~77 MB)
+│   └── finqa_v3/                          # V3 adapter (~154 MB, cloud GPU)
+│       ├── adapter/
+│       ├── checkpoint-200/
+│       └── checkpoint-237/
 │
 ├── data/                                  # Training data (Alpaca format)
 │   ├── dataset_info.json                  # LLaMA-Factory dataset registry
