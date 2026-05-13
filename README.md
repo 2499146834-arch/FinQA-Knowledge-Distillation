@@ -123,6 +123,17 @@ V_gt training took **~18 hours** on a single RTX 5060 Ti (final train loss: 0.23
 | **V_gt** | LoRA — Program + Answer fine-tune | 58.06% | +36.1 |
 | **V3** | Program distillation (alternate) | **65.39%** | **+43.4** |
 
+### V3 Breakdown by Problem Difficulty
+
+| Steps | Count | Accuracy |
+|-------|-------|----------|
+| 1-step | 654 | **69.88%** |
+| 2-step | 409 | **65.28%** |
+| 3+-step | 84 | 30.95% |
+| **Overall** | **1,147** | **65.39%** |
+
+V3 handles single and dual-step problems well, but accuracy drops sharply on 3+-step compositional reasoning — a 38-point gap from 1-step to 3+-step reveals that multi-hop numerical reasoning remains the core challenge.
+
 ### Key Findings
 
 1. **Reasoning structure is everything.** V1 (answer-only, 27.72%) performs identically to few-shot prompting — distilling bare answers adds no value beyond what the base model already knows. The model needs to learn *how to think*, not just *what to output*.
@@ -132,6 +143,8 @@ V_gt training took **~18 hours** on a single RTX 5060 Ti (final train loss: 0.23
 3. **Program supervision is decisive.** V_gt (58.06%) and V3 (65.39%) demonstrate that structured program generation, where the model outputs executable DSL operations, dramatically outperforms free-form reasoning. The constrained format reduces the output space and enforces computational correctness.
 
 4. **Distillation beats prompting by a wide margin.** Even the worst LoRA variant (V1) matches the best few-shot prompt, and the best variant (V3) is 2.4× better than few-shot.
+
+5. **Multi-step is the hardest remaining challenge.** V3 achieves 69.88% on 1-step and 65.28% on 2-step, but drops to 30.95% on 3+-step — a 38-point gap. The model struggles to chain more than two arithmetic operations reliably, mirroring the teacher's weakness (DeepSeek-chat: 47.60% on 3+-step, GPT-4o: 34.13%).
 
 ---
 
