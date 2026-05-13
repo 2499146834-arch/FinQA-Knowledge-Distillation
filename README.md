@@ -196,17 +196,15 @@ V3 handles single and dual-step problems well, but accuracy drops sharply on 3+-
 │   ├── run_v3_eval.py                     # V3 evaluation script
 │   └── v3_program_results.json            # 65.39% on FinQA test set
 │
-├── output/                                # Trained LoRA adapter weights
-│   ├── finqa_v1_answer/                   # V1 adapter (~77 MB)
-│   │   ├── adapter_model.safetensors
+├── output/                                # Trained LoRA adapter configs
+│   ├── finqa_v1_answer/                   # V1 adapter (~77 MB weights ↓)
 │   │   ├── adapter_config.json
 │   │   └── training_args.yaml
-│   ├── finqa_v2_cot/                      # V2 adapter (~77 MB)
-│   ├── finqa_v_gt/                        # V_gt adapter (~77 MB)
-│   └── finqa_v3/                          # V3 adapter (~154 MB, cloud GPU)
-│       ├── adapter/
-│       ├── checkpoint-200/
-│       └── checkpoint-237/
+│   ├── finqa_v2_cot/                      # V2 adapter (~77 MB weights ↓)
+│   ├── finqa_v_gt/                        # V_gt adapter (~77 MB weights ↓)
+│   └── finqa_v3/                          # V3 adapter (~154 MB weights ↓, cloud GPU)
+│       ├── adapter_config.json
+│       └── train_summary.json
 │
 ├── data/                                  # Training data (Alpaca format)
 │   ├── dataset_info.json                  # LLaMA-Factory dataset registry
@@ -232,9 +230,23 @@ pip install torch transformers peft accelerate bitsandbytes
 
 ### Requirements
 
-- **GPU**: ≥8 GB VRAM (RTX 5060 Ti or better)
+- **GPU**: >=8 GB VRAM (RTX 5060 Ti or better)
 - **Base model**: Qwen 2.5 7B Instruct weights in `hf_cache/` ([HuggingFace](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct))
 - **FinQA dataset**: `train.json` / `test.json` from the [official release](https://github.com/czyssrs/FinQA)
+- **LoRA weights**: Download from the links below and place in `output/`
+
+### Download LoRA Weights
+
+Weights are not tracked in Git. Download and extract to the corresponding `output/` subdirectory:
+
+| Version | Size | Link |
+|---------|------|------|
+| V1 (answer-only) | ~77 MB | [Download](#) |
+| V2 (chain-of-thought) | ~77 MB | [Download](#) |
+| V_gt (program+answer) | ~77 MB | [Download](#) |
+| V3 (program distillation, cloud GPU) | ~154 MB | [Download](#) |
+
+> Upload to [HuggingFace Hub](https://huggingface.co/upload) or cloud drive and update links above.
 
 ### Evaluate a Pre-trained Adapter
 
